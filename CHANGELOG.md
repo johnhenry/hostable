@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project will adhere to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once it reaches 1.0.0.
 
+## [Unreleased]
+
+### Added
+- **`<Upstream url=… forwardedHeaders>`** sends `X-Forwarded-Host` and `X-Forwarded-Proto`, and `X-Forwarded-For` under the Node adapter and `hostable serve`, replacing any the client sent. Off by default.
+
+### Fixed
+- **Compressed backend responses were corrupted.** `url=` passed on `content-encoding` and `content-length` for a body `fetch()` had already decoded. Both are now dropped in that case.
+- **The query string of a `url=` target was discarded.** It's now kept, with the request's appended.
+- **Headers named in `Connection` were forwarded**, in both directions. They're removed with the other hop-by-hop headers.
+- **A `<Group>` without a `prefix` produced relative backend paths**: `backends[].path` was `"u"` for `/u`, and a prefixed `<Group>` inside one wasn't stripped.
+- **A parameterised `<Group prefix="/t/:tenant">` wasn't stripped** from the path sent to a `url=` or `app=` backend. A backend that relied on receiving the prefix needs updating.
+- **The adapters answered 500 for an unreachable `url=` backend.** `adapters/{node,deno,bun,cloudflare}` now answer 502 (504 on `timeout=`), like `hostable serve`. `compiled.fetch()` still throws, so `<ErrorBoundary>` works as before.
+
+### Changed
+- Tests now run against `@johnhenry/fileable` 0.2 and `@johnhenry/dialback` 0.1 (dev dependencies).
+- README: proxy behaviour, a `Group`'s bare prefix, and a broken code fence.
+
 ## [0.3.0] - 2026-11-12
 
 ### Added

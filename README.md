@@ -539,7 +539,9 @@ lines can attribute a 502/504 to its backend:
 
 ```json
 {"v":1,"event":"request","time":"…","backend":{"hostname":"api.localhost","path":"/v1/*","url":"http://127.0.0.1:3021/","methods":["GET","POST","PUT","PATCH","DELETE","HEAD","OPTIONS"]},"method":"GET","host":"api.localhost","path":"/v1/users","status":502,"ms":6.7}
-``` They're added in schema
+```
+
+They're added in schema
 `v: 1` (additive), so an older hostable's events simply lack them.
 
 Not covered:
