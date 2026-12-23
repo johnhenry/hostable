@@ -95,15 +95,16 @@ HTTP method** (`GET`/`POST`/`PUT`/`PATCH`/`DELETE`/`HEAD`/`OPTIONS`) --
 servable's own dispatch has no "any method" concept, and a reverse proxy
 silently 404ing every non-GET request would be wrong for the common case.
 
-- **`url`** -- reverse-proxy via `fetch()`. Strips the matched
-  `Host`/`Group` prefix from the incoming request's path before
-  forwarding (same "serve what's inside this scope" rule fileable-mount
-  uses), strips hop-by-hop headers (RFC 9110 §7.6.1: `Connection`,
-  `Keep-Alive`, `Transfer-Encoding`, `TE`, `Trailer`, `Upgrade`,
-  `Proxy-Authenticate`, `Proxy-Authorization`) from both the outgoing
-  request and the returned response, and passes redirects through
-  unfollowed (`redirect: "manual"`) rather than silently following them
-  on the client's behalf. `url="ipfs://<cid>/<path>"` (EXAMPLE) is also
+- **`url`** -- reverse-proxy via `fetch()`. Strips the matched `Group`
+  prefix from the incoming request's path before forwarding (same "serve
+  what's inside this scope" rule fileable-mount uses; a `:name` segment in
+  the prefix matches any one segment), and appends the request's query
+  string to any query on the `url` itself. Hop-by-hop headers (RFC 9110
+  §7.6.1: `Connection` and whatever it names, `Keep-Alive`,
+  `Transfer-Encoding`, `TE`, `Trailer`, `Upgrade`, `Proxy-Authenticate`,
+  `Proxy-Authorization`) are removed from both the outgoing request and the
+  returned response, and redirects pass through unfollowed
+  (`redirect: "manual"`). `url="ipfs://<cid>/<path>"` (EXAMPLE) is also
   recognized -- see "`ipfs://` upstreams" below.
 - **`app`** -- any object shaped `{fetch(request): Promise<Response>}`,
   called in-process, zero network hop. Covers a compiled
@@ -111,6 +112,43 @@ silently 404ing every non-GET request would be wrong for the common case.
   instance, or anything else with a `.fetch` method -- genuinely uniform,
   no per-integration code needed for either.
 - **`handler`** -- full escape hatch, same shape as `Route`'s `handler`.
+
+### What `url=` changes on the way through
+
+- **Compression.** Node's `fetch()` decodes `gzip`, `deflate`, `br` and
+  `zstd` bodies, so the gateway sends those on decoded, without the
+  backend's `content-encoding` and `content-length`. It doesn't compress
+  them again.
+- **Where the request came from.** The backend sees its own address in
+  `Host`. Add `forwardedHeaders` to also send `X-Forwarded-Host` and
+  `X-Forwarded-Proto` (from `request.url`) and, under the Node adapter and
+  `hostable serve`, `X-Forwarded-For` (the address of the connecting
+  socket). Any `Forwarded`, `X-Forwarded-For` or `X-Forwarded-Port` the
+  client sent is removed. Without the prop, the client's headers pass
+  through and none are added.
+
+  ```tsx
+  <Upstream url="http://127.0.0.1:3000" forwardedHeaders />
+  ```
+
+- **Time limit.** `timeout={ms}` limits the wait for the backend's response
+  headers, not for its body.
+- **Failures.** `compiled.fetch()` throws when the backend can't be reached
+  or `timeout` runs out, so an `<ErrorBoundary>` can answer. Uncaught, the
+  adapters and `hostable serve` answer **502** or **504**.
+
+### A `Group`'s bare prefix
+
+`/*` needs the slash: under `<Group prefix="/api">`, `<Upstream path="/*">`
+matches `/api/` and `/api/users` but not `/api`. To forward `/api` too, add
+a second `Upstream` with `path="/"`:
+
+```tsx
+<Group prefix="/api">
+  <Upstream path="/" url="http://127.0.0.1:3000" />
+  <Upstream path="/*" url="http://127.0.0.1:3000" />
+</Group>
+```
 
 ### `ipfs://` upstreams
 
@@ -349,8 +387,9 @@ servable's own `compile()` -- and its own use of `ipfsGateway` -- ever runs.
 
 ## Adapters
 
-Thin re-exports of servable's own -- hostable's compiled output IS a
-servable-compiled dispatcher:
+servable's own adapters -- hostable's compiled output IS a
+servable-compiled dispatcher -- plus the 502/504 answer for a failed `url=`
+backend:
 
 ```ts
 import { serve } from "@johnhenry/hostable/adapters/node";
@@ -552,7 +591,7 @@ This package only has one new leaf (`Upstream`) plus the reused
 all, it's a new *forwarding mechanism* on `Upstream` itself (a new
 `url=` scheme, a new backend shape for `app=`). The real worked example
 in this package's own history is `url="ipfs://<cid>/<path>"` support
-(see CHANGELOG's "Unreleased" entry), which is the right template
+(see CHANGELOG's "0.0.0" entry), which is the right template
 because it's the harder of the two cases: unlike `https://` (already
 just `fetch()`), `ipfs:` has no native `fetch()` protocol handler at
 all, so it can't be "one more branch inside the same call" the way
