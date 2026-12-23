@@ -23,7 +23,7 @@ import {
   type RunHooks,
 } from "@johnhenry/servable/cli";
 import type { CompileResult } from "@johnhenry/servable";
-import { UPSTREAM_FAILURE, type UpstreamFailure } from "./forward.js";
+import { UPSTREAM_FAILURE, upstreamFailureStatus, type UpstreamFailure } from "./forward.js";
 
 export const LABEL = "hostable";
 export const SERVE_USAGE = serveUsage(LABEL, "<Gateway>...</Gateway>");
@@ -61,10 +61,9 @@ export function routesFields(app: CompileResult, reporter?: Reporter): Promise<E
  */
 export function upstreamError(error: unknown, reporter: Reporter): RequestErrorResult | undefined {
   const e = error as { name?: string; message?: string; cause?: { code?: string; address?: string; port?: number } };
-  const timedOut = e?.name === "AbortError" || e?.name === "TimeoutError";
-  const unreachable = e instanceof TypeError && e.message === "fetch failed";
-  if (!timedOut && !unreachable) return undefined;
-  const status = timedOut ? 504 : 502;
+  const status = upstreamFailureStatus(error);
+  if (!status) return undefined;
+  const timedOut = status === 504;
   const failure = (error as { [UPSTREAM_FAILURE]?: UpstreamFailure })[UPSTREAM_FAILURE];
   reporter.event("error", {
     code: "E_UPSTREAM",

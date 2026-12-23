@@ -39,6 +39,36 @@ export interface UpstreamFailure {
   path: string;
 }
 
+/** What a failed upstream `fetch()` means to the client: 504 for `timeout=`, 502 for unreachable, else not an upstream failure. */
+export function upstreamFailureStatus(error: unknown): 502 | 504 | undefined {
+  const e = error as { name?: string; message?: string } | null | undefined;
+  if (e?.name === "AbortError" || e?.name === "TimeoutError") return 504;
+  if (e instanceof TypeError && e.message === "fetch failed") return 502;
+  return undefined;
+}
+
+/**
+ * Used by the adapters: answers 502/504 when an `<Upstream url=>` fetch fails
+ * and no `<ErrorBoundary>` caught it, as `hostable serve` does. Everything else
+ * still throws, and `compiled.fetch()` itself is unchanged.
+ */
+export function withUpstreamStatus<T extends { fetch(req: Request): Response | Promise<Response> }>(compiled: T): T {
+  return {
+    ...compiled,
+    fetch: async (req: Request): Promise<Response> => {
+      try {
+        return await compiled.fetch(req);
+      } catch (error) {
+        const status = upstreamFailureStatus(error);
+        const failure = status && (error as { [UPSTREAM_FAILURE]?: UpstreamFailure })[UPSTREAM_FAILURE];
+        if (!status || !failure) throw error;
+        console.warn(`hostable: ${status === 504 ? "upstream timed out" : "upstream unreachable"}: ${failure.backend.url}`);
+        return new globalThis.Response(status === 504 ? "Gateway Timeout" : "Bad Gateway", { status });
+      }
+    },
+  };
+}
+
 /** `ipfs://<cid>/<path>` -> `${gateway}<cid>/<path>` -- same translation fileable/servable's own `ipfs://` support uses. */
 function rewriteIpfsUrl(target: URL, gateway: string): URL {
   const rest = `${target.hostname}${target.pathname}`;
@@ -66,23 +96,68 @@ const HOP_BY_HOP_HEADERS = [
   "upgrade",
 ];
 
+/** An HTTP field name (RFC 9110 SS5.1). `Headers.delete()` throws on anything else. */
+const FIELD_NAME = /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/;
+
+/** Removes the hop-by-hop headers above, plus any the message's own `Connection` header names. */
 function stripHopByHop(headers: Headers): Headers {
   const cleaned = new Headers(headers);
+  for (const option of (headers.get("connection") ?? "").split(",")) {
+    const name = option.trim();
+    if (FIELD_NAME.test(name)) cleaned.delete(name);
+  }
   for (const name of HOP_BY_HOP_HEADERS) cleaned.delete(name);
   return cleaned;
 }
+
+/** The content codings Node's `fetch()` undoes itself. */
+const DECODED_BY_FETCH = new Set(["gzip", "x-gzip", "deflate", "br", "zstd"]);
+
+/**
+ * `fetch()` hands back a decoded body under the backend's original
+ * `content-encoding` and `content-length`, which then describe bytes nobody
+ * will see. Drops both when that happened: there is a body (not HEAD, 204,
+ * 304) and `fetch()` knows every coding listed.
+ */
+function stripDecodedEncoding(headers: Headers, body: unknown): Headers {
+  const encoding = headers.get("content-encoding");
+  if (body && encoding && encoding.split(",").every((c) => DECODED_BY_FETCH.has(c.trim().toLowerCase()))) {
+    headers.delete("content-encoding");
+    headers.delete("content-length");
+  }
+  return headers;
+}
+
+/**
+ * Sets `X-Forwarded-Host`/`-Proto`/`-For` from the gateway's own view of the
+ * request, discarding whatever the client sent. `-For` needs the client's
+ * socket, which only leserve (the Node adapter) attaches, as `req.raw`.
+ */
+function setForwardedHeaders(headers: Headers, req: Request, incoming: URL): void {
+  for (const name of ["forwarded", "x-forwarded-for", "x-forwarded-port"]) headers.delete(name);
+  headers.set("x-forwarded-host", incoming.host);
+  headers.set("x-forwarded-proto", incoming.protocol.slice(0, -1));
+  const address = (req as { raw?: { socket?: { remoteAddress?: string } } }).raw?.socket?.remoteAddress;
+  if (address) headers.set("x-forwarded-for", address);
+}
+
+/** A whole-segment URLPattern parameter, e.g. `:tenant`. */
+const PARAM_SEGMENT = /^:[A-Za-z_$][\w$]*$/;
 
 /**
  * Strips `prefix` from `pathname` -- the same "serve what's *inside* this
  * scope" rule fileable-mount already uses. `prefix` is the Host/Group
  * scope's own accumulated basePath; an empty prefix (root-mounted Upstream)
- * leaves the path untouched.
+ * leaves the path untouched. A `:name` segment in the prefix matches any one
+ * non-empty segment; other URLPattern syntax is compared literally.
  */
 function stripPrefix(pathname: string, prefix: string): string {
   if (!prefix || prefix === "/") return pathname;
-  if (pathname === prefix) return "/";
-  if (pathname.startsWith(prefix + "/")) return pathname.slice(prefix.length) || "/";
-  return pathname;
+  const wanted = prefix.replace(/\/$/, "").split("/");
+  const got = pathname.split("/");
+  const matches =
+    got.length >= wanted.length && wanted.every((segment, i) => (PARAM_SEGMENT.test(segment) ? got[i] !== "" : got[i] === segment));
+  return matches ? "/" + got.slice(wanted.length).join("/") : pathname;
 }
 
 /** Builds the forwarding handler for `url=` -- a real reverse proxy via fetch(). */
@@ -92,6 +167,7 @@ export function createUrlUpstream(
   timeout?: number,
   ipfsGateway: string = DEFAULT_IPFS_GATEWAY,
   backend?: BackendEntry,
+  forwardedHeaders?: boolean,
 ): UpstreamHandler {
   return async (req: Request): Promise<Response> => {
     const incoming = new URL(req.url);
@@ -99,12 +175,14 @@ export function createUrlUpstream(
     const strippedPath = stripPrefix(incoming.pathname, prefix); // always starts with "/"
     const targetBasePath = targetUrl.pathname === "/" ? "" : targetUrl.pathname.replace(/\/$/, "");
     targetUrl.pathname = targetBasePath + strippedPath;
-    targetUrl.search = incoming.search;
+    // The target's own query comes first, then the request's.
+    targetUrl.search = [targetUrl.search.slice(1), incoming.search.slice(1)].filter(Boolean).join("&");
     if (targetUrl.protocol === "ipfs:") {
       targetUrl = rewriteIpfsUrl(targetUrl, ipfsGateway);
     }
 
     const headers = stripHopByHop(req.headers);
+    if (forwardedHeaders) setForwardedHeaders(headers, req, incoming);
     const controller = timeout !== undefined ? new AbortController() : undefined;
     const timer = controller ? setTimeout(() => controller.abort(), timeout) : undefined;
     try {
@@ -126,7 +204,7 @@ export function createUrlUpstream(
       return new Response(upstreamRes.body, {
         status: upstreamRes.status,
         statusText: upstreamRes.statusText,
-        headers: stripHopByHop(upstreamRes.headers),
+        headers: stripDecodedEncoding(stripHopByHop(upstreamRes.headers), upstreamRes.body),
       });
     } finally {
       if (timer) clearTimeout(timer);
@@ -151,7 +229,7 @@ export function createHandlerUpstream(handler: UpstreamHandler): UpstreamHandler
 }
 
 export function resolveUpstreamHandler(
-  props: { url?: unknown; app?: unknown; handler?: unknown; timeout?: unknown },
+  props: { url?: unknown; app?: unknown; handler?: unknown; timeout?: unknown; forwardedHeaders?: unknown },
   prefix: string,
   path: string,
   ipfsGateway?: string,
@@ -164,7 +242,8 @@ export function resolveUpstreamHandler(
     throw new HostableError("<Upstream> requires exactly one of `url`, `app`, or `handler`", path);
   }
   if (hasUrl) {
-    return createUrlUpstream(props.url as string, prefix, props.timeout as number | undefined, ipfsGateway, backend);
+    const timeout = props.timeout as number | undefined;
+    return createUrlUpstream(props.url as string, prefix, timeout, ipfsGateway, backend, Boolean(props.forwardedHeaders));
   }
   if (hasApp) return createAppUpstream(props.app as FetchLike, prefix);
   return createHandlerUpstream(props.handler as UpstreamHandler);

@@ -35,7 +35,6 @@
  * the Host hostname automatically, exactly like it already does for any
  * hand-written `<Route>`, hostable or not.
  */
-import { join as posixJoin } from "./posix.js";
 import {
   ErrorBoundary as ServableErrorBoundary,
   Group as ServableGroup,
@@ -49,7 +48,7 @@ import type { CompileOptions, CompileResult } from "@johnhenry/servable";
 import { FRAGMENT, isDescriptor, isFetchLike } from "./types.js";
 import type { Descriptor, DescriptorChild } from "./types.js";
 import { createAppUpstream, resolveUpstreamHandler } from "./forward.js";
-import { backendEntry, backendHostname, collectBackends, type RoutesReport } from "./routes.js";
+import { backendEntry, backendHostname, collectBackends, joinPrefix, type RoutesReport } from "./routes.js";
 
 interface TransformCtx {
   /** Accumulated <Group prefix> chain -- used only for Upstream's own runtime prefix-stripping (forward.ts), never for compiling the match pattern (servable's own Layout does that now). */
@@ -116,8 +115,8 @@ function transformChild(child: DescriptorChild, ctx: TransformCtx, path: string)
       const prefix = (child.props.prefix as string | undefined) ?? "";
       const nextCtx: TransformCtx = {
         ...ctx,
-        pathPrefix: posixJoin(ctx.pathPrefix, prefix),
-        backendPrefix: posixJoin(ctx.backendPrefix, prefix),
+        pathPrefix: joinPrefix(ctx.pathPrefix, prefix),
+        backendPrefix: joinPrefix(ctx.backendPrefix, prefix),
       };
       return ServableGroup({
         ...child.props,

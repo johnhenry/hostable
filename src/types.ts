@@ -64,7 +64,10 @@ export interface UpstreamProps extends BaseProps {
   app?: FetchLike;
   /** Full escape hatch, same shape as Route's own handler. */
   handler?: UpstreamHandler;
+  /** Milliseconds `url=` waits for the backend's response headers. */
   timeout?: number;
+  /** With `url=`: send `X-Forwarded-Host`/`-Proto` (and `-For` under the Node adapter), replacing any the client sent. Off by default. */
+  forwardedHeaders?: boolean;
 }
 
 /**

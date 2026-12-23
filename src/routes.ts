@@ -37,6 +37,12 @@ export async function describeRoutes(tree: unknown, options: CompileOptions = {}
   return { ...report, backends: collectBackends(tree) };
 }
 
+/** Joins two `<Group>` prefixes; two empty ones give `""`, not posix's `"."`. */
+export function joinPrefix(base: string, prefix: string): string {
+  const joined = posixJoin(base, prefix);
+  return joined === "." ? "" : joined;
+}
+
 /** A `<Host>`'s name as `backends[].hostname` lists it (`"*"` outside any Host). */
 export function backendHostname(props: Record<string, unknown>): string {
   return String(props.name ?? props.pattern ?? "*");
@@ -73,7 +79,7 @@ export function collectBackends(tree: unknown): BackendEntry[] {
         walk(children, backendHostname(props), prefix);
         return;
       case "group":
-        walk(children, hostname, posixJoin(prefix, (props.prefix as string | undefined) ?? ""));
+        walk(children, hostname, joinPrefix(prefix, (props.prefix as string | undefined) ?? ""));
         return;
       case "upstream":
         if (typeof props.url === "string") {
