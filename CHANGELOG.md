@@ -19,7 +19,7 @@ and this project will adhere to [Semantic Versioning](https://semver.org/spec/v2
 - **The adapters answered 500 for an unreachable `url=` backend.** `adapters/{node,deno,bun,cloudflare}` now answer 502 (504 on `timeout=`), like `hostable serve`. `compiled.fetch()` still throws, so `<ErrorBoundary>` works as before.
 
 ### Changed
-- Tests now run against `@johnhenry/fileable` 0.2 and `@johnhenry/dialback` 0.1 (dev dependencies).
+- Tests now run against `@johnhenry/fileable` 0.2 and `@johnhenry/dialback` 0.2 (dev dependencies).
 - README: proxy behaviour, a `Group`'s bare prefix, and a broken code fence.
 
 ## [0.3.0] - 2026-11-12
