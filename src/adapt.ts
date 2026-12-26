@@ -15,7 +15,7 @@ import type { FetchLike } from "./forward.js";
 
 export interface FetchFnInit {
   method?: string;
-  headers?: HeadersInit;
+  headers?: ConstructorParameters<typeof Headers>[0];
   body?: unknown;
 }
 

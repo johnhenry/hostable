@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project will adhere to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once it reaches 1.0.0.
 
+## [Unreleased]
+
+### Changed
+- `@johnhenry/servable` may now be 0.5 as well (`>=0.4.0 <0.6.0`). Before, an app that uses servable 0.5 itself got a second copy, 0.4, for hostable. If you install hostable fresh, you now get servable 0.5: read "Upgrading" in its changelog.
+
+### Fixed
+- The type declarations compile in a TypeScript project without the DOM library. `HeadersInit`, which only that library has, was not found when `skipLibCheck` is off (#33).
+
 ## [0.4.0] - 2026-12-25
 
 ### Added
