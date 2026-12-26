@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project will adhere to [Semantic Versioning](https://semver.org/spec/v2.0.0.html) once it reaches 1.0.0.
 
+## [Unreleased]
+
+### Fixed
+- **Under Bun, an unreachable `url=` backend gave 500** (#34). It's now 502, as under Node and Deno: Bun's `fetch()` errors are recognised by their code.
+
 ## [0.4.0] - 2026-12-25
 
 ### Added

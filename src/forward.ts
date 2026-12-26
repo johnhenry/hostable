@@ -41,9 +41,13 @@ export interface UpstreamFailure {
 
 /** What a failed upstream `fetch()` means to the client: 504 for `timeout=`, 502 for unreachable, else not an upstream failure. */
 export function upstreamFailureStatus(error: unknown): 502 | 504 | undefined {
-  const e = error as { name?: string; message?: string } | null | undefined;
+  const e = error as { name?: string; message?: string; code?: unknown; [UPSTREAM_FAILURE]?: UpstreamFailure } | null | undefined;
   if (e?.name === "AbortError" || e?.name === "TimeoutError") return 504;
+  // Node and Deno. The reason is in `cause`; Deno gives it no code.
   if (e instanceof TypeError && e.message === "fetch failed") return 502;
+  // Bun has other texts, and a code on the error itself. Many kinds of error have a code, so this counts only for a
+  // `url=` fetch. An ERR_ code there means that the call was wrong (ERR_INVALID_ARG_VALUE), except for TLS.
+  if (e?.[UPSTREAM_FAILURE] && typeof e.code === "string" && !/^ERR_(?!TLS|SSL)/.test(e.code)) return 502;
   return undefined;
 }
 
