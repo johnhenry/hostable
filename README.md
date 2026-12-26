@@ -417,8 +417,8 @@ export default await compile(
 ```
 
 ```sh
-npx hostable routes dist/gateway.js --json
-npx hostable serve dist/gateway.js --port 0 --json --watch
+npx @johnhenry/hostable routes dist/gateway.js --json
+npx @johnhenry/hostable serve dist/gateway.js --port 0 --json --watch
 ```
 
 `hostable serve` is `servable serve`'s own runtime
