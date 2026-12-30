@@ -401,7 +401,10 @@ const handle = serve(compiled, { port: 3000 });
 `hostable serve <module>` runs a gateway, and `hostable routes <module>`
 lists what it answers. Together they're the interface a supervisor (such as
 Sitefile Desktop's `*.localhost` name router) drives hostable through.
-Node only.
+It's made for Node. CI also checks that it starts, answers and stops under
+Bun and Deno. `--watch` doesn't work under Bun, which has no
+`module.registerHooks()`, and ends with `E_USAGE` there. Bun needs
+`@johnhenry/servable` 0.5.1 or later.
 
 The module default-exports the compiled gateway and doesn't call `serve()`
 itself:

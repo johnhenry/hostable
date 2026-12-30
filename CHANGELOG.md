@@ -7,6 +7,9 @@ and this project will adhere to [Semantic Versioning](https://semver.org/spec/v2
 
 ## [Unreleased]
 
+### Fixed
+- **`hostable serve` and `hostable routes` start under Bun** (#37), with `@johnhenry/servable` 0.5.1 or later, which has the fix. `--watch` can't work there and ends with `E_USAGE`. CI now starts the CLI under Bun and Deno.
+
 ## [0.5.0] - 2026-12-30
 
 ### Changed
