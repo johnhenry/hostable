@@ -245,3 +245,37 @@ test('a bare <Group> prefix is matched by a second <Upstream path="/">', async (
     assert.equal(await (await compiled.fetch(new Request(`http://x${path}`))).text(), seen);
   }
 });
+
+test("Bun's fetch() errors count as unreachable for a url= backend, by their code", async (t) => {
+  // As Bun 1.2.17 (Error) and 1.5.0 (TypeError) throw them; scripts/check-upstream-status.mjs runs under Bun itself.
+  const bunError = (code: string, Class: ErrorConstructor = TypeError) => Object.assign(new Class("Unable to connect."), { code });
+  let error: Error = bunError("ECONNREFUSED");
+  t.mock.method(globalThis, "fetch", () => Promise.reject(error));
+  t.mock.method(console, "warn", () => {});
+  const compiled = await compile(
+    Gateway({
+      children: [
+        Upstream({ path: "/down", url: "http://127.0.0.1:1" }),
+        Upstream({ path: "/own", handler: () => Promise.reject(bunError("ECONNREFUSED")) }),
+      ],
+    }),
+  );
+  const worker = toWorker(compiled) as { fetch(req: Request): Promise<Response> };
+  for (const e of [
+    bunError("ECONNREFUSED"),
+    bunError("ConnectionRefused", Error),
+    bunError("ECONNRESET", Error),
+    bunError("ENOTFOUND"),
+    bunError("DEPTH_ZERO_SELF_SIGNED_CERT"),
+    bunError("ERR_TLS_CERT_ALTNAME_INVALID"),
+  ]) {
+    error = e;
+    assert.equal((await worker.fetch(new Request("http://x/down"))).status, 502, (e as Error & { code: string }).code);
+  }
+  // A wrong call is not the backend's fault, and a handler's own error is not an upstream failure.
+  for (const e of [bunError("ERR_INVALID_ARG_VALUE"), new TypeError("no code")]) {
+    error = e;
+    await assert.rejects(worker.fetch(new Request("http://x/down")), e);
+  }
+  await assert.rejects(worker.fetch(new Request("http://x/own")), { code: "ECONNREFUSED" });
+});
