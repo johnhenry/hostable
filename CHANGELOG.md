@@ -7,11 +7,18 @@ and this project will adhere to [Semantic Versioning](https://semver.org/spec/v2
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-30
+
 ### Changed
 - `@johnhenry/servable` may now be 0.5 as well (`>=0.4.0 <0.6.0`). Before, an app that uses servable 0.5 itself got a second copy, 0.4, for hostable. If you install hostable fresh, you now get servable 0.5: read "Upgrading" in its changelog.
 
 ### Fixed
 - The type declarations compile in a TypeScript project without the DOM library. `HeadersInit`, which only that library has, was not found when `skipLibCheck` is off (#33).
+- **Under Bun, an unreachable `url=` backend gave 500** (#34). It's now 502, as under Node and Deno: Bun's `fetch()` errors are recognised by their code.
+
+### Upgrading
+- `^0.4.x` doesn't reach `0.5.0`; change the range.
+- If your app uses servable features (`trailers`, `compile(tree, { cwd })`), read "Upgrading" in the changelog of servable 0.5.0. To stay on servable 0.4, install `@johnhenry/servable@^0.4.0` next to hostable.
 
 ## [0.4.0] - 2026-12-25
 
