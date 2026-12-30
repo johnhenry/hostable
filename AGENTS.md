@@ -23,7 +23,7 @@ adapter in `adapters/`.
    For a change to `src/forward.ts` or `adapters/`, also run
    `bun scripts/check-upstream-status.mjs` and
    `deno run -A scripts/check-upstream-status.mjs` (CI does): the suite runs
-   under Node only.
+   under Node only. For the CLI, the same with `scripts/check-cli-runtime.mjs`.
 3. `npm pack --dry-run` — read the file list, not just the exit code.
 4. A genuinely fresh clone:
    `git clone . /tmp/hostable-verifyN && cd $_ && npm ci && npm run build && npm test`.
